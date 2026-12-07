@@ -1,6 +1,7 @@
 import curses
 import queue
 import threading
+import os
 import time
 import textwrap
 from collections import defaultdict
@@ -10,7 +11,8 @@ from receiver import Receiver
 from destination import Destination
 from chat_store import ChatStore
 from config import NAME
-
+from fmout import main as file_picker
+from file_transfer import send_file
 
 class Interface:
     def __init__(self):
@@ -80,6 +82,16 @@ class Interface:
         threading.Thread(target=worker, daemon=True).start()
         self.status = f"Sending to {host}..."
 
+    def send_file_async(self, host, path):
+        def worker():
+            try:
+                send_file(host, path)
+                self.events.put(("file_sent", host, path, None))
+            except Exception as error:
+                self.events.put(("file_sent", host, path, str(error)))
+
+        threading.Thread(target=worker, daemon=True).start()
+
     # ---------------- State ----------------
 
     def process_events(self):
@@ -113,6 +125,14 @@ class Interface:
                     )
                     self.store.add_message(host, "You", message)
                     self.status = f"Message sent to {host}"
+
+            elif kind == "file_sent":
+                _, host, path, error = event
+
+                if error:
+                    self.status = f"File transfer failed: {error}"
+                else:
+                    self.status = f"Sent {os.path.basename(path)} to {host}"
 
             elif kind == "connected":
                 _, host, accepted, error = event
@@ -556,7 +576,7 @@ class Interface:
             )
             self.cursor += len(key)
 
-    def handle_key(self, key):
+    def handle_key(self, key, screen):
         if self.pending_request:
             if key in ("y", "Y"):
                 self.accept_request(True)
@@ -603,6 +623,33 @@ class Interface:
                     else:
                         self.connect(host)
 
+            elif key in ("f", "F"):
+                host = self.current_host()
+
+                if not host or host not in self.paired:
+                    self.status = "Connect to a peer first."
+                    return
+
+                height, width = screen.getmaxyx()
+
+                selection_win = curses.newwin(
+                    height * 5 // 8,
+                    width * 6 // 8,
+                    height // 6,
+                    width // 8
+                )
+
+                try:
+                    file = file_picker(selection_win)
+                finally:
+                    selection_win.erase()
+                    screen.touchwin()
+                    screen.refresh()
+                    del selection_win
+
+                if file:
+                    self.send_file_async(host, file)
+
         elif self.focus == 1:
             if key == curses.KEY_PPAGE:
                 self.chat_scroll += 8
@@ -646,7 +693,7 @@ class Interface:
 
             try:
                 key = screen.get_wch()
-                self.handle_key(key)
+                self.handle_key(key, screen)
             except curses.error:
                 pass
 

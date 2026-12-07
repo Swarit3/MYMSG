@@ -3,6 +3,7 @@ import threading
 
 from config import MESSAGE_PORT, MESSAGE_KEY
 from crypto import decrypt
+from file_transfer import FILE_PREFIX, receive_file
 
 
 class Receiver:
@@ -21,6 +22,7 @@ class Receiver:
         self._running = threading.Event()
         self._socket = None
         self._thread = None
+        self.on_file = None
 
     def start(self):
         if self._running.is_set():
@@ -64,7 +66,7 @@ class Receiver:
 
     def _read_packet(self, conn):
         """Identify a protocol prefix without waiting for a pairing reply."""
-        prefixes = (self.PAIR_REQUEST, self.MESSAGE_PREFIX)
+        prefixes = (self.PAIR_REQUEST, self.MESSAGE_PREFIX, FILE_PREFIX)
         initial = bytearray()
 
         while any(prefix.startswith(initial) for prefix in prefixes):
@@ -100,6 +102,12 @@ class Receiver:
                     ciphertext = packet[48:]
 
                     data = decrypt(MESSAGE_KEY, nonce, ciphertext, tag)
+                elif packet_type == FILE_PREFIX:
+                    path = receive_file(conn)
+
+                    if self.on_file:
+                        self.on_file(path, address)
+                    return
 
                 else:
                     return
