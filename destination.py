@@ -2,7 +2,8 @@ import argparse
 import secrets
 import socket
 
-from config import DISCOVERY_PORT, MESSAGE_PORT
+from crypto import encrypt
+from config import DISCOVERY_PORT, MESSAGE_PORT, MESSAGE_KEY
 
 
 class Destination:
@@ -22,14 +23,19 @@ class Destination:
         self.timeout = timeout
 
     def send(self, data):
-        """Send bytes to the remote Receiver over the shared TCP port."""
+        """Encrypt and send a message over TCP."""
+
         if not isinstance(data, bytes):
             raise TypeError("data must be bytes")
+
+        nonce, ciphertext, tag = encrypt(MESSAGE_KEY, data)
 
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
             sock.settimeout(self.timeout)
             sock.connect((self.host, self.port))
-            sock.sendall(self.MESSAGE_PREFIX + data)
+
+            packet = self.MESSAGE_PREFIX + nonce + tag + ciphertext
+            sock.sendall(packet)
 
     def request_connection(self, timeout=35):
         """Ask the remote Receiver to approve pairing; return its decision."""

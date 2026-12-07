@@ -1,7 +1,8 @@
 import socket
 import threading
 
-from config import MESSAGE_PORT
+from config import MESSAGE_PORT, MESSAGE_KEY
+from crypto import decrypt
 
 
 class Receiver:
@@ -89,14 +90,23 @@ class Receiver:
                     return
 
                 if packet_type == self.MESSAGE_PREFIX:
-                    data = self._read_remaining(conn)
+                    packet = self._read_remaining(conn)
+
+                    if len(packet) < 48:
+                        return
+
+                    nonce = packet[:16]
+                    tag = packet[16:48]
+                    ciphertext = packet[48:]
+
+                    data = decrypt(MESSAGE_KEY, nonce, ciphertext, tag)
+
                 else:
-                    # Accept unframed messages from older MYMSG clients too.
-                    data = payload
+                    return
 
                 if data and self.on_message:
                     self.on_message(data, address)
-            except OSError:
+            except (OSError, ValueError):
                 pass
 
     def stop(self):
