@@ -347,11 +347,13 @@ class Interface(QMainWindow):
             kind = event[0]
             if kind == "message":
                 _, host, message = event
+                sender = self.discovery.peer_names.get(host, host)
+
                 self.messages.setdefault(host, []).append(
-                    ("Peer", message, time.strftime("%H:%M"))
+                    (sender, message, time.strftime("%H:%M"))
                 )
-                self.store.add_message(host, "Peer", message)
-                self.statusBar().showMessage(f"Message received from {host}", 5000)
+                self.store.add_message(host, sender, message)
+
                 if host == self.selected_host:
                     self.render_conversation()
 
