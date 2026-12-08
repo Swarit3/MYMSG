@@ -132,7 +132,15 @@ class Interface:
                 if error:
                     self.status = f"File transfer failed: {error}"
                 else:
-                    self.status = f"Sent {os.path.basename(path)} to {host}"
+                    filename = os.path.basename(path)
+                    message = f":File sent: {filename}"
+                    timestamp = time.strftime("%H:%M")
+
+                    self.messages[host].append(
+                        ("System", message, timestamp)
+                    )
+                    self.store.add_message(host, "System", message)
+                    self.status = f"Sent {filename} to {host}"
 
             elif kind == "connected":
                 _, host, accepted, error = event

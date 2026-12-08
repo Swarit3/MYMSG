@@ -407,9 +407,20 @@ class Interface(QMainWindow):
                         f"File transfer failed: {error}", 7000
                     )
                 else:
+                    timestamp = time.strftime("%H:%M")
+                    message = f":file sent: {filename}"
+
+                    self.messages.setdefault(host, []).append(
+                        ("System", message, timestamp)
+                    )
+                    self.store.add_message(host, "System", message)
+
                     self.statusBar().showMessage(
                         f"Sent {filename} to {host}", 5000
                     )
+
+                if host == self.selected_host:
+                    self.render_conversation()
 
             elif kind == "file_received":
                 _, path, host = event
