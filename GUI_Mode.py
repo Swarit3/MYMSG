@@ -23,12 +23,14 @@ from PySide6.QtWidgets import (
     QTextBrowser,
     QVBoxLayout,
     QWidget,
+    QFileDialog,
 )
 
 from discovery import Discovery
 from receiver import Receiver
 from destination import Destination
 from chat_store import ChatStore
+from file_transfer import send_file
 
 
 class MessageInput(QLineEdit):
@@ -72,6 +74,7 @@ class Interface(QMainWindow):
         self.receiver = Receiver()
         self.receiver.on_message = self.network_message
         self.receiver.on_request = self.network_request
+        self.receiver.on_file = self.network_file
 
         self._build_ui()
         self._apply_style()
@@ -152,7 +155,14 @@ class Interface(QMainWindow):
         self.input.setPlaceholderText("Write a message…")
         self.input.returnPressed.connect(self.send_message)
         self.input.scroll_chat = self.scroll_chat
-        chat_layout.addWidget(self.input)
+        input_row = QHBoxLayout()
+        input_row.addWidget(self.input, 1)
+
+        self.file_button = QPushButton("Send file")
+        self.file_button.clicked.connect(self.choose_file)
+        input_row.addWidget(self.file_button)
+
+        chat_layout.addLayout(input_row)
         splitter.addWidget(chat_panel)
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 3)
@@ -232,6 +242,9 @@ class Interface(QMainWindow):
         message = data.decode("utf-8", errors="replace")
         self.events.put(("message", address[0], message))
 
+    def network_file(self, path, address):
+        self.events.put(("file_received", path, address[0]))
+
     def network_request(self, host):
         request = {
             "host": host,
@@ -282,6 +295,38 @@ class Interface(QMainWindow):
                 self.events.put(("sent", host, message, None))
             except Exception as error:
                 self.events.put(("sent", host, message, str(error)))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def choose_file(self):
+        host = self.selected_host
+
+        if not host or host not in self.paired:
+            return
+
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Select file to send",
+            "",
+            "All files (*)"
+        )
+
+        if path:
+            self.send_file_async(host, path)
+
+
+    def send_file_async(self, host, path):
+        import os
+
+        filename = os.path.basename(path)
+        self.statusBar().showMessage(f"Sending {filename} to {host}...")
+
+        def worker():
+            try:
+                send_file(host, path)
+                self.events.put(("file_sent", host, filename, None))
+            except Exception as error:
+                self.events.put(("file_sent", host, filename, str(error)))
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -353,6 +398,27 @@ class Interface(QMainWindow):
                     self.statusBar().showMessage(f"Accepted {request['host']}", 5000)
                 else:
                     self.statusBar().showMessage(f"Rejected {request['host']}", 5000)
+
+            elif kind == "file_sent":
+                _, host, filename, error = event
+
+                if error:
+                    self.statusBar().showMessage(
+                        f"File transfer failed: {error}", 7000
+                    )
+                else:
+                    self.statusBar().showMessage(
+                        f"Sent {filename} to {host}", 5000
+                    )
+
+            elif kind == "file_received":
+                _, path, host = event
+
+                import os
+
+                self.statusBar().showMessage(
+                    f"Received {os.path.basename(path)} from {host}", 7000
+                )
 
     def refresh_peers(self):
         discovered = set(self.discovery.peers)
@@ -454,6 +520,7 @@ class Interface(QMainWindow):
         host = self.selected_host
         self.connect_button.setEnabled(bool(host) and host not in self.paired)
         self.input.setEnabled(bool(host) and host in self.paired)
+        self.file_button.setEnabled(bool(host) and host in self.paired)
         if host and host in self.paired:
             self.input.setPlaceholderText("Write a message…  (Enter to send)")
         else:
