@@ -437,6 +437,8 @@ class Interface(QMainWindow):
                     ("System", message, timestamp)
                 )
                 self.store.add_message(host, "System", message)
+                if host == self.selected_host:
+                    self.render_conversation()
 
                 self.statusBar().showMessage(
                     f"Received {os.path.basename(path)} from {host}", 7000
