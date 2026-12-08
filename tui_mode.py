@@ -39,6 +39,7 @@ class Interface:
 
         self.receiver.on_message = self.network_message
         self.receiver.on_request = self.network_request
+        self.receiver.on_file = self.network_file
 
         self.discovery.start()
         self.receiver.start()
@@ -48,6 +49,9 @@ class Interface:
     def network_message(self, data, address):
         message = data.decode("utf-8", errors="replace")
         self.events.put(("message", address[0], message))
+    
+    def network_file(self, path, address):
+        self.events.put(("file_received", path, address[0]))
 
     def network_request(self, host):
         request = {
@@ -141,6 +145,22 @@ class Interface:
                     )
                     self.store.add_message(host, "System", message)
                     self.status = f"Sent {filename} to {host}"
+
+            elif kind == "file_received":
+                _, path, host = event
+                filename = os.path.basename(path)
+                timestamp = time.strftime("%H:%M")
+                message = f":file received: {filename}"
+
+                self.messages.setdefault(host, []).append(
+                    ("System", message, timestamp)
+                )
+                self.store.add_message(host, "System", message)
+
+                self.status = f"Received {filename} from {host}"
+
+                if host == self.selected_host:
+                    self.render_conversation()
 
             elif kind == "connected":
                 _, host, accepted, error = event

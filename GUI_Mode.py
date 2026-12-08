@@ -427,6 +427,14 @@ class Interface(QMainWindow):
 
                 import os
 
+                timestamp = time.strftime("%H:%M")
+                message = f":File received: {filename}"
+
+                self.messages.setdefault(host, []).append(
+                    ("System", message, timestamp)
+                )
+                self.store.add_message(host, "System", message)
+
                 self.statusBar().showMessage(
                     f"Received {os.path.basename(path)} from {host}", 7000
                 )
