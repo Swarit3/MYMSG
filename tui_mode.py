@@ -159,9 +159,6 @@ class Interface:
 
                 self.status = f"Received {filename} from {host}"
 
-                if host == self.selected_host:
-                    self.render_conversation()
-
             elif kind == "connected":
                 _, host, accepted, error = event
 

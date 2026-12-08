@@ -429,6 +429,7 @@ class Interface(QMainWindow):
 
                 import os
 
+                filename = os.path.basename(path)
                 timestamp = time.strftime("%H:%M")
                 message = f":File received: {filename}"
 
