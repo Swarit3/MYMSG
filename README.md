@@ -1,66 +1,76 @@
 # MYMSG — Decentralized LAN Messenger
 
-MYMSG is a peer-to-peer messaging application written in Python. It allows devices on the same local network to discover one another, establish connections, exchange messages, and transfer files without relying on a central server.
+MYMSG is a peer-to-peer messaging application written in Python. It allows devices connected to the same local network to discover one another, establish connections, exchange messages, and transfer files without relying on a central messaging server.
 
-The project currently provides two interfaces:
+The project provides two interfaces:
 
 - **GUI:** A desktop graphical interface built with PySide6.
-- **TUI:** A terminal interface built with Python's `curses` module.
+- **TUI:** A terminal interface built using Python's `curses` module.
 
 Both interfaces use the same networking backend and local message storage.
 
 ## Features
 
-- Automatic peer discovery over a local network using UDP broadcast.
-- Connection requests that users can accept or reject.
-- Direct messaging between paired peers over TCP.
-- Separate conversations for individual peers.
-- Persistent message history using SQLite.
-- Previously paired peers and conversations remain available after restarting the application.
-- Offline peers remain listed, with their online status updated through discovery.
-- File sharing between paired peers.
-- File transfers are encrypted and streamed in chunks rather than loading entire files into memory.
-- Received files are saved to the user's `~/Downloads` directory. Existing filenames are preserved by adding a numbered suffix when necessary.
-- GUI and TUI share the same networking components and message database.
+- **Automatic peer discovery:** Discovers other MYMSG clients on the local network using UDP broadcast.
+- **Connection requests:** Users can request connections and accept or reject incoming requests.
+- **Direct messaging:** Exchanges messages between peers over TCP.
+- **Multiple conversations:** Maintains separate conversations for individual peers.
+- **Persistent storage:** Saves messages and paired-peer information using SQLite.
+- **Peer persistence:** Previously paired peers remain listed even when offline.
+- **Message history:** Conversations are restored when the application restarts.
+- **File sharing:** Transfers files between peers using encrypted, chunked transmission.
+- **File integrity verification:** Uses SHA-256 to verify received files.
+- **Multiple interfaces:** GUI and TUI share the same communication and storage components.
 
 ## How It Works
 
-MYMSG uses a decentralized architecture. Each running instance acts as both a sender and a receiver. There is no central messaging server, account service, or external message broker.
+MYMSG uses a decentralized architecture. Each running instance acts as both a sender and a receiver. There is no central server, account service, or external message broker.
 
-### Network architecture
+### Network Architecture
 
 The application uses two network ports:
 
 | Port | Protocol | Purpose |
 |---|---|---|
 | `9900` | UDP | Peer discovery |
-| `9999` | TCP | Messages, pairing requests, and file transfers |
+| `9999` | TCP | Messaging, pairing and file transfers |
 
-Peer discovery uses UDP broadcasts. Clients periodically announce their presence and respond to discovery requests.
+**Peer discovery**
 
-When a user requests a connection, the receiving client can accept or reject it. Once paired, the clients can exchange messages and files directly over TCP.
+Clients periodically broadcast discovery packets over UDP. Other MYMSG clients respond with their advertised name and the discovery token.
 
-Messages and file transfers use separate protocol prefixes over the same TCP listening port.
+Discovered peers are identified by their IP addresses.
 
-### Encryption
+**Connection and messaging**
 
-The project currently implements its own encryption and authentication mechanism in `crypto.py`, using SHA-256, HMAC, and a generated nonce.
+When a user requests a connection, the receiving client can accept or reject the request. Once accepted, the clients can exchange messages directly over TCP.
 
-File transfers are encrypted independently in chunks. A SHA-256 digest is also used to verify the integrity of the completed file.
+Messages are encrypted before transmission and decrypted by the receiving client.
 
-**Security note:** This is an experimental implementation, not a professionally audited cryptographic protocol. It should not be relied upon for sensitive communications.
+**File transfer**
 
-## File Sharing
+File transfers use the same TCP listening port as messaging but employ a separate protocol prefix.
 
-File sharing is currently available through the TUI.
+Files are transmitted in chunks rather than being loaded entirely into memory. The receiving client decrypts the chunks, calculates the file's SHA-256 digest and compares it against the sender's digest.
 
-1. Select a paired peer in the peer list.
-2. Press `F` to open the file picker.
-3. Select a file.
-4. MYMSG starts the transfer in a background thread.
-5. The receiving client decrypts and verifies the file before saving it to `~/Downloads`.
+Successfully received files are saved to `~/Downloads`. If a filename already exists, a numbered suffix is added.
 
-Transfers use the existing TCP message port. Files are sent in chunks, allowing large files to be transferred without reading the entire file into memory.
+## Encryption
+
+MYMSG currently implements its own encryption and message authentication mechanism in `crypto.py`.
+
+The implementation uses:
+
+- SHA-256 for key derivation and keystream generation.
+- HMAC-SHA256 for message authentication.
+- Random nonces for individual encryption operations.
+- Constant-time authentication tag comparison.
+
+File transfers are encrypted independently in chunks. A separate SHA-256 digest verifies the integrity of the completed file.
+
+**Security warning:** The current cryptographic implementation is experimental and has not undergone a professional security audit. The repository also contains a hardcoded shared key in `config.py`. This key is not independently generated for each installation.
+
+Consequently, MYMSG should not be used for sensitive communications or considered secure against malicious network participants.
 
 ## Project Structure
 
@@ -69,22 +79,32 @@ Transfers use the existing TCP message port. Files are sent in chunks, allowing 
 | `GUI_Mode.py` | PySide6 graphical interface |
 | `tui_mode.py` | Curses-based terminal interface |
 | `fmout.py` | Terminal file picker |
-| `discovery.py` | LAN peer discovery |
-| `receiver.py` | Accepts incoming connections and dispatches requests |
-| `destination.py` | Sends messages and pairing requests |
-| `file_transfer.py` | Handles encrypted file transfers |
+| `discovery.py` | LAN peer discovery and online status tracking |
+| `receiver.py` | TCP listener and incoming packet handling |
+| `destination.py` | Outgoing messages, connection requests and discovery utility |
+| `file_transfer.py` | Encrypted file transmission and reception |
 | `crypto.py` | Encryption and authentication functions |
-| `chat_store.py` | Stores conversations and paired peers using SQLite |
-| `config.py` | Application name and network configuration |
+| `chat_store.py` | SQLite-based conversation and peer storage |
+| `config.py` | Application name, network ports and shared key configuration |
 
-The networking components are independent of the user interface. This allows different interfaces to reuse the same communication logic.
+The networking components are independent of the user interface. This allows different interfaces to reuse the same communication logic without duplicating the networking implementation.
 
 ## Requirements
 
 - Python 3
 - PySide6 (GUI only)
 - A local network connection shared with other participating devices
-- `curses` support (included with most Unix-like Python installations)
+- Python `curses` support (TUI)
+
+Most networking and storage functionality uses Python's standard library.
+
+### Installing Dependencies
+
+For the graphical interface:
+
+```bash
+python3 -m pip install PySide6
+```
 
 On Windows, the TUI may require:
 
@@ -92,52 +112,50 @@ On Windows, the TUI may require:
 python3 -m pip install windows-curses
 ```
 
-Install PySide6 for the GUI:
-
-```bash
-python3 -m pip install PySide6
-```
-
-No additional third-party packages are required for the networking backend.
+No additional third-party packages are required by the networking backend.
 
 ## Configuration
 
-Application settings are stored in `config.py`.
+Application configuration is located in `config.py`.
 
-The relevant settings include:
+```python
+NAME = "USER"
 
-- `NAME`: Name advertised to other clients during discovery.
-- `DISCOVERY_PORT`: UDP discovery port.
-- `MESSAGE_PORT`: TCP communication port.
-- `MESSAGE_KEY`: Shared encryption key used by communicating clients.
+DISCOVERY_PORT = 9900
+MESSAGE_PORT = 9999
+
+MESSAGE_KEY = b"random-key-or-smth"
+```
+
+The configuration options are:
+
+| Setting | Description |
+|---|---|
+| `NAME` | Name advertised to other clients during discovery |
+| `DISCOVERY_PORT` | UDP port used for peer discovery |
+| `MESSAGE_PORT` | TCP port used for communication |
+| `MESSAGE_KEY` | Shared key used by the current encryption implementation |
 
 All participating clients must use the same `MESSAGE_KEY` to communicate.
 
-Generate a 32-byte key with:
-
-```bash
-python3 -c "import secrets; print(secrets.token_hex(32))"
-```
-
-Convert the generated hexadecimal value into bytes in `config.py`:
-
-```python
-MESSAGE_KEY = bytes.fromhex("YOUR_GENERATED_HEX_KEY")
-```
-
-Use the same key on every participating device.
+**Important:** The default key is hardcoded in the repository. Changing it requires updating every participating client. This configuration is not a secure key-management system.
 
 ## Running the Application
 
-Run the commands from the project directory.
+Clone the repository:
 
-**Graphical interface:**
+```bash
+git clone https://github.com/Swarit3/MYMSG.git
+cd MYMSG
+```
+
+Run the graphical interface:
 
 ```bash
 python3 GUI_Mode.py
 ```
 
-**Terminal interface:**
+Run the terminal interface:
 
 ```bash
 python3 tui_mode.py
@@ -145,22 +163,48 @@ python3 tui_mode.py
 
 Keep all project Python files in the same directory so the modules can import one another.
 
+### File Sharing (TUI)
+
+File sharing is currently available through the terminal interface.
+
+1. Select a paired peer from the peer list.
+2. Press `F` to open the file picker.
+3. Select the file to send.
+4. MYMSG starts the transfer in a background thread.
+5. The receiving client decrypts and verifies the file before saving it.
+
+Received files are stored in `~/Downloads`.
+
 ## Data Storage
 
-Chat history and paired-peer information are stored locally in an SQLite database.
+MYMSG uses SQLite for local persistence.
 
-The database belongs to each individual client. It is not hosted on a server and is not automatically synchronized between devices.
+The database contains:
 
-Received files are saved separately in the user's `~/Downloads` directory.
+- Known peers and their pairing status.
+- Message contents.
+- Sender information.
+- Message timestamps.
+
+By default, the database is created as `messages.db` in the project directory.
+
+Each installation maintains its own database. Conversations are not synchronized between devices or stored on a central server.
+
+Received files are stored separately in `~/Downloads`.
 
 ## Limitations
 
-- Clients must be reachable over the same local network for automatic discovery and direct communication.
-- Network configuration and firewall rules may prevent discovery or TCP connections.
-- The GUI and TUI do not currently expose identical functionality; file sharing is available through the TUI.
+- Automatic discovery relies on IPv4 UDP broadcast.
+- Devices must be reachable over the same local network.
+- Firewall rules may prevent discovery or direct TCP communication.
+- Peer records are identified by IP address rather than persistent cryptographic identities.
+- The GUI and TUI do not currently expose identical functionality.
+- File sharing is currently available through the TUI.
 - There is no cloud synchronization or centralized account system.
-- The encryption implementation is experimental and has not undergone a security audit.
+- The encryption implementation is experimental and has not been independently audited.
 
 ## About
 
-MYMSG is a small project exploring decentralized networking, peer discovery, TCP communication, encryption, file transfer, and multiple user interfaces using Python.
+MYMSG is a project exploring decentralized communication, LAN peer discovery, direct TCP messaging, encryption, file transfer, persistent storage and multiple user interfaces using Python.
+
+**Repository:** https://github.com/Swarit3/MYMSG
